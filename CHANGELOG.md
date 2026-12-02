@@ -13,6 +13,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ### Changed
 
+- The Forgejo workflows `pr-hygiene.yml` and `security.yml` use `actions/checkout@v7` (was v4);
+  the weekly `kit.py update` rolls it out. Renovate pull requests that bump actions in these two
+  files are superseded by it and can be closed.
+- The Forgejo seed `renovate.json` disables Renovate for the two kit-managed workflows, so its
+  pull requests no longer drift from the kit. Existing repositories add the same `packageRules`
+  entry to their `renovate.json`; the weekly update does not touch seeds.
+
 - The CI standard has two profiles. Every pull request runs the PR profile (tests, lint and
   format, type check, build, secret scan, PR hygiene) and merges automatically when it is green.
   Release pull requests from a `release/…` branch and a nightly run add mutation testing,
