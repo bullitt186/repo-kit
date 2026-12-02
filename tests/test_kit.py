@@ -876,5 +876,71 @@ class KitTest(unittest.TestCase):
         self.assertIn("hook   .claude/settings.json", res.stdout)
 
 
+class ThreeGatesTest(unittest.TestCase):
+    """ADR-0012: the loop gate scans secrets, the release profile runs on release/* and nightly."""
+
+    def stop_hook(self, files: dict[str, str]) -> subprocess.CompletedProcess:
+        r = Repo()
+        self.addCleanup(r.tmp.cleanup)
+        hook = (KIT / "templates/seed/scripts/agent-stop-check.sh").read_text(encoding="utf-8")
+        r.write({"hook.sh": hook.replace('FAST_CHECK="TODO"', 'FAST_CHECK="true"'), **files})
+        # Stand-in for gitleaks: like the real one, it exits 1 when stdin carries a finding.
+        bin_dir = r.root.parent / f"{r.root.name}-bin"
+        bin_dir.mkdir()
+        fake = bin_dir / "gitleaks"
+        fake.write_text("#!/bin/sh\nif grep -q 'BEGIN RSA PRIVATE KEY'; then echo leak; exit 1; fi\n",
+                        encoding="utf-8")
+        fake.chmod(0o755)
+        env = {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}"}
+        return subprocess.run(["bash", "hook.sh"], cwd=r.root, env=env, capture_output=True, text=True,
+                              check=False)
+
+    def test_stop_hook_blocks_a_secret_in_a_new_file(self) -> None:
+        res = self.stop_hook({"key.pem": "-----BEGIN RSA PRIVATE KEY-----\n"})
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("Secret scan found a secret", res.stderr)
+
+    def test_stop_hook_blocks_a_secret_in_a_tracked_file(self) -> None:
+        res = self.stop_hook({"src/app.py": "# -----BEGIN RSA PRIVATE KEY-----\n"})
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("Secret scan found a secret", res.stderr)
+
+    def test_stop_hook_passes_clean_changes(self) -> None:
+        self.assertEqual(self.stop_hook({"src/app.py": "x = 2\n"}).returncode, 0)
+
+    @staticmethod
+    def job(rel: str, name: str) -> str:
+        """Header of one job (up to its steps) in a workflow file."""
+        text = (KIT / rel).read_text(encoding="utf-8")
+        return text.split(f"\n  {name}:\n", 1)[1].split("\n    steps:", 1)[0]
+
+    def job_if(self, rel: str, name: str) -> str:
+        cond = self.job(rel, name).split("if:", 1)[1].split("\n    runs-on:", 1)[0]
+        return " ".join(cond.replace(">-", "").split())
+
+    def test_release_profile_jobs_run_only_on_release_pull_requests_and_nightly(self) -> None:
+        self.assertEqual(self.job_if(".github/workflows/security-reusable.yml", "dependency-review"),
+                         "github.event_name == 'pull_request' && startsWith(github.head_ref, 'release/')"
+                         " && github.event.repository.private == false")
+        self.assertEqual(self.job_if("templates/managed-forgejo/.forgejo/workflows/security.yml", "dependency-scan"),
+                         "github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'"
+                         " || startsWith(github.head_ref, 'release/')")
+
+    def test_pr_profile_secret_scan_runs_on_every_pull_request(self) -> None:
+        for rel in (".github/workflows/security-reusable.yml",
+                    "templates/managed-forgejo/.forgejo/workflows/security.yml"):
+            self.assertNotIn("if:", self.job(rel, "secret-scan"), rel)
+
+    def test_trivy_blocks_release_pull_requests_and_reports_at_night(self) -> None:
+        text = (KIT / "templates/managed-forgejo/.forgejo/workflows/security.yml").read_text(encoding="utf-8")
+        self.assertIn('code=0; [ "$EVENT" = "pull_request" ] && code=1', text)
+        self.assertIn('--exit-code "$code"', text)
+
+    def test_schedule_is_nightly(self) -> None:
+        for rel in ("templates/managed/.github/workflows/security.yml",
+                    "templates/managed-forgejo/.forgejo/workflows/security.yml"):
+            self.assertIn('cron: "23 4 * * *"', (KIT / rel).read_text(encoding="utf-8"), rel)
+
+
 if __name__ == "__main__":
     unittest.main()

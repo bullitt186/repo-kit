@@ -5,6 +5,32 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ## [Unreleased]
 
+### Added
+
+- Three gates (ADR-0012, #33): the stop hook seed also scans the uncommitted changes for secrets
+  when gitleaks is installed (loop gate). Existing repositories copy the new block from
+  `templates/seed/scripts/agent-stop-check.sh` by hand; the weekly update does not touch seeds.
+
+### Changed
+
+- The CI standard has two profiles. Every pull request runs the PR profile (tests, lint and
+  format, type check, build, secret scan, PR hygiene) and merges automatically when it is green.
+  Release pull requests from a `release/…` branch and a nightly run add mutation testing,
+  end-to-end tests, the vulnerability scan, dependency review and static analysis. Move your
+  repository's own heavy jobs to the release profile with the condition shown in
+  `docs/CI_STANDARD.md`.
+- The managed security workflows follow the profiles: dependency review (GitHub) runs on release
+  pull requests against the last release tag instead of on every pull request; Trivy (Forgejo)
+  runs on release pull requests, where it blocks on fixable high or critical findings, and
+  nightly, where it reports; the scheduled run is nightly instead of weekly.
+- Releases need no acceptance before merge or tag: the release gate (release profile green, a run
+  on a test instance, the list of ADRs and decisions since the last release) decides. Private
+  repositories are released by the agent; public ones after the maintainer's approval.
+  Automatically deploying repositories deploy from release tags.
+- The Definition of Done, the AGENTS block and the pull request templates describe the gates:
+  authors set auto-merge and do not wait for CI; outside contributors' pull requests are merged by
+  the maintainer after review.
+
 ## [2.0.0] - 2026-11-25
 
 ### Added
