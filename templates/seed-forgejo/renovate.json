@@ -5,5 +5,12 @@
   "labels": ["dependencies"],
   "dependencyDashboard": true,
   "prConcurrentLimit": 5,
-  "automerge": false
+  "automerge": false,
+  "packageRules": [
+    {
+      "description": "Workflows managed by repo-kit: kit.py update moves their actions",
+      "matchFileNames": [".forgejo/workflows/pr-hygiene.yml", ".forgejo/workflows/security.yml"],
+      "enabled": false
+    }
+  ]
 }

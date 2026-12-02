@@ -63,6 +63,8 @@ merge on green like any other pull request.
 - repo-kit's reusable workflows are called at the commit of its `stable-vN` branch,
   `@<sha> # stable-vN`; `kit.py update` moves the pin weekly, Dependabot ignores it
   ([ADR-0011](adr/0011-callers-pin-the-stable-commit.md)).
+- Actions inside the kit-managed workflows move with repo-kit; Renovate skips those files
+  (`packageRules` in the Forgejo seed `renovate.json`).
 - `permissions:` is set per workflow, `contents: read` by default; a job asks only for what it needs.
 - No `pull_request_target` workflow checks out or runs code from the pull request.
 - Workflows of outside contributors from forks need maintainer approval before they run; a

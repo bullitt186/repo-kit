@@ -876,6 +876,25 @@ class KitTest(unittest.TestCase):
         self.assertIn("hook   .claude/settings.json", res.stdout)
 
 
+class KitManagedActionsTest(unittest.TestCase):
+    """Actions in kit-managed workflows move in repo-kit, not through Renovate in each repository."""
+
+    def test_renovate_seed_skips_every_kit_managed_forgejo_workflow(self) -> None:
+        managed = sorted(str(p.relative_to(KIT / "templates/managed-forgejo"))
+                         for p in (KIT / "templates/managed-forgejo/.forgejo/workflows").glob("*.yml"))
+        rules = json.loads((KIT / "templates/seed-forgejo/renovate.json").read_text(encoding="utf-8"))["packageRules"]
+        skipped = sorted(f for r in rules if r.get("enabled") is False for f in r["matchFileNames"])
+        self.assertEqual(skipped, managed)
+
+    def test_forgejo_templates_use_the_checkout_major_of_the_reusable_workflows(self) -> None:
+        # The reusable workflows (GitHub) pin actions/checkout v7.0.1; the Forgejo templates follow it.
+        for p in (KIT / "templates/managed-forgejo/.forgejo/workflows").glob("*.yml"):
+            uses = [ln.split("uses:", 1)[1].strip() for ln in p.read_text(encoding="utf-8").splitlines()
+                    if "uses: actions/checkout@" in ln]
+            self.assertTrue(uses, p.name)
+            self.assertEqual(set(uses), {"actions/checkout@v7"}, p.name)
+
+
 class ThreeGatesTest(unittest.TestCase):
     """ADR-0012: the loop gate scans secrets, the release profile runs on release/* and nightly."""
 
