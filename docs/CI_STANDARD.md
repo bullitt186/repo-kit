@@ -1,34 +1,59 @@
 # CI standard
 
-What every repository's CI must contain. The Definition of Done in each repository's
-`CONTRIBUTING.md` requires all of it to be green; `AGENTS.md` names the local commands.
-Decision: [ADR-0006](adr/0006-ci-standard.md).
+What every repository's CI must contain, split into two profiles. The Definition of Done in each
+repository's `CONTRIBUTING.md` requires the profile that applies to be green; `AGENTS.md` names the
+local commands. Decisions: [ADR-0006](adr/0006-ci-standard.md),
+[ADR-0012](adr/0012-three-gates.md) (three gates).
 
-## Required on every pull request
+| Gate | Runs | Checks |
+|---|---|---|
+| Loop | the agent stop hook, before every commit | fast check and a secret scan of the uncommitted changes, under two minutes |
+| Integrate | **PR profile**, every pull request; merges automatically when green | categories 1 to 6 below |
+| Release | **release profile**, on release pull requests (head branch `release/…`) and nightly | the PR profile plus categories 7 to 11 |
+
+## PR profile: every pull request
+
+Fast and light: self-hosted runners are scarce, and the pull request merges as soon as this is
+green. The required checks of the branch protection are these.
 
 | # | Category | What it means | Typical tools |
 |---|---|---|---|
-| 1 | **Tests** | the full automated test suite, on every supported variant (models, Python versions, platforms) | pytest, vitest/jest, go test, Catch2, cargo test |
+| 1 | **Tests** | the automated test suite, on every supported variant (models, Python versions, platforms); end-to-end tests belong to the release profile | pytest, vitest/jest, go test, Catch2, cargo test |
 | 2 | **Lint and format** | the language's standard linter and a formatter in check mode; style is never argued in review | ruff (lint + format), eslint + prettier, gofmt/golangci-lint, clang-format/clang-tidy, shellcheck, yamllint, markdownlint |
 | 3 | **Type check** | where the language has one, in strict mode | mypy --strict, tsc --noEmit, pyright |
 | 4 | **Build** | the artefacts the project ships build (firmware, package, image, site) | language build, esphome compile, docker build |
-| 5 | **Secret scan** | no credentials enter the history | gitleaks (repo-kit `security` workflow) |
-| 6 | **Dependency review** | a pull request adds no dependency with a known high or critical vulnerability | GitHub dependency review (public repos); Forgejo has no diff mode, so Trivy `fs` reports there weekly without blocking |
-| 7 | **Static analysis** | security and quality queries on the code | CodeQL default setup (GitHub), Semgrep or the language's analyser (Forgejo) |
-| 8 | **PR hygiene** | tests and changelog travel with code, ADR format, scope reference, links | repo-kit `pr-hygiene` |
+| 5 | **Secret scan** | no credentials enter the history; the pull request's commits | gitleaks (repo-kit `security` workflow) |
+| 6 | **PR hygiene** | tests and changelog travel with code, ADR format, scope reference, links | repo-kit `pr-hygiene` |
 
 Coverage is reported with the tests (category 1). A repository may set a minimum that blocks; it
-is only ever raised, never lowered to make a change pass. Coverage shows what ran; test strength
-is measured by mutation testing, which reports and does not block: surviving mutants in changed
-code are handled in review (killed or explained).
+is only ever raised, never lowered to make a change pass.
 
-## Required on a schedule (do not block pull requests)
+## Release profile: release pull requests and nightly
 
-| Category | What | Typical tools |
-|---|---|---|
-| **Mutation testing** | full run weekly, score reported; locally `make mutate` (or the repository's equivalent) on the lines a change touches | mutmut, Stryker, Mull, gremlins |
-| **Vulnerability scan** | all dependencies and images against current advisories, weekly; the secret scan covers the full history only here, pull requests and pushes scan their own commits | gitleaks (full history), Trivy, osv-scanner |
-| **Dependency updates** | automated update pull requests, weekly, at least 7 days after a release | Dependabot with `cooldown` (GitHub), Renovate with `minimumReleaseAge` (Forgejo) |
+Everything slow or expensive. On a release pull request it blocks the release; at night it reports
+and a red run becomes a task. A job joins the release profile with this condition (GitHub Actions
+and Forgejo Actions alike), next to a nightly `schedule`:
+
+```yaml
+if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'release/')
+```
+
+| # | Category | What | Typical tools |
+|---|---|---|---|
+| 7 | **Mutation testing** | full run, score reported; locally the repository's mutation command on the lines a change touches (`AGENTS.md`) | mutmut, Stryker, Mull, gremlins |
+| 8 | **End-to-end tests** | the shipped artefact against a real or simulated environment, where the project has one | Playwright, integration suites, hardware-in-the-loop |
+| 9 | **Vulnerability scan** | all dependencies and images against current advisories; blocks a release pull request on fixable high or critical findings, reports at night; the nightly secret scan covers the full history | Trivy, osv-scanner, gitleaks (full history) |
+| 10 | **Dependency review** | no dependency with a known high or critical vulnerability was added since the last release | GitHub dependency review against the last tag (repo-kit `security` workflow, public repositories); Forgejo: Trivy (category 9) |
+| 11 | **Static analysis** | security and quality queries on the code; no open high or critical finding at release | CodeQL (GitHub; the default setup also reports on pull requests, not as a required check), Semgrep or the language's analyser (Forgejo) |
+
+Besides CI, the release gate needs a run on a test instance and the list of ADRs and decisions
+since the last release ([release standard](RELEASING.md)).
+
+## Dependency updates
+
+Automated update pull requests, weekly, at least 7 days after a release: Dependabot with
+`cooldown` (GitHub), Renovate with `minimumReleaseAge` (Forgejo). They pass the PR profile and
+merge on green like any other pull request.
 
 ## Workflow hardening
 
@@ -57,15 +82,16 @@ Every repository names these commands in the repository part of `AGENTS.md`:
 
 | Row | Purpose |
 |---|---|
-| Fast check | lint, format check, type check and unit tests; runs in about a minute and is run before **every** commit, also by the agent stop hook |
-| Full check | everything CI runs that can run locally (all variants, build); run before opening a pull request when the change can affect it |
+| Fast check | lint, format check, type check and the unit tests; runs in about a minute and is run before **every** commit, also by the agent stop hook (loop gate) |
+| Full check | everything the PR profile runs that can run locally (all variants, build); run before opening a pull request when the change can affect it |
 | Mutation (changed code) | mutation testing of the lines the change touches |
 
 ## Agent stop hook
 
 Repositories worked on with Claude Code register a `Stop` hook in the tracked
-`.claude/settings.json` that runs the fast check when the working tree has changes
-(`scripts/agent-stop-check.sh`). Instructions alone are skipped; hooks are not.
+`.claude/settings.json` that runs the fast check and, where gitleaks is installed, a secret scan of
+the uncommitted changes when the working tree has changes (`scripts/agent-stop-check.sh`). This is
+the loop gate; keep it under two minutes. Instructions alone are skipped; hooks are not.
 
 ## Exceptions
 

@@ -1,6 +1,6 @@
 # ADR-0008: One release standard
 
-- **Status:** Accepted
+- **Status:** Superseded by ADR-0012
 - **Date:** 2026-11-24
 
 ## Context

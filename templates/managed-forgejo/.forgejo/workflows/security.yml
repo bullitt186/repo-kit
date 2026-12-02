@@ -1,6 +1,8 @@
 # Managed by repo-kit (https://github.com/bullitt186/repo-kit). Do not edit here.
-# Secret scan of the pull request's or push's commits (weekly: full history) and a weekly
-# dependency vulnerability report (ADR-0006). Tool versions and checksums are pinned; repo-kit updates them.
+# PR profile: secret scan of the pull request's or push's commits. Release profile (release/* pull
+# requests, nightly): secret scan of the full history at night and a dependency vulnerability scan
+# that blocks a release pull request and reports at night (ADR-0012).
+# Tool versions and checksums are pinned; repo-kit updates them.
 name: Security
 
 on:
@@ -8,7 +10,7 @@ on:
     branches: [main]
   pull_request:
   schedule:
-    - cron: "23 4 * * 1"
+    - cron: "23 4 * * *"
   workflow_dispatch:
 
 env:
@@ -49,8 +51,8 @@ jobs:
 
   dependency-scan:
     name: Dependency scan
-    # Report only, so it runs on the weekly schedule; downloading Trivy on every pull request is slow.
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    # Release profile: downloading Trivy on every pull request is slow and runners are scarce.
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'release/')
     runs-on: light
     steps:
       - uses: actions/checkout@v4
@@ -60,7 +62,11 @@ jobs:
           curl -fsSL -o /tmp/$f https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/$f
           echo "${TRIVY_SHA256}  /tmp/$f" | sha256sum -c -
           tar -xzf /tmp/$f -C /tmp trivy
-      # Report only (maintainer decision): fixes arrive through update pull requests with a
-      # waiting period; a scanner finding is not a reason to block an unrelated pull request.
-      - name: Report vulnerable dependencies (high and critical, fixable)
-        run: /tmp/trivy fs --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 0 --no-progress .
+      # Blocks a release pull request, reports at night (ADR-0012): fixes arrive through update
+      # pull requests with a waiting period, and normal pull requests never wait for this scan.
+      - name: Vulnerable dependencies (high and critical, fixable)
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          code=0; [ "$EVENT" = "pull_request" ] && code=1
+          /tmp/trivy fs --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code "$code" --no-progress .
