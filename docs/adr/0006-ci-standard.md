@@ -1,6 +1,6 @@
 # ADR-0006: A minimum CI standard for every repository
 
-- **Status:** Accepted
+- **Status:** Superseded by ADR-0012
 - **Date:** 2026-11-24
 
 ## Context

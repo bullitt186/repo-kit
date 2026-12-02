@@ -24,6 +24,8 @@ Refs #  <!-- the issue marked `accepted` (Forgejo closes issues on push with Clo
 - [ ] Docs, examples and `CHANGELOG.md` (`[Unreleased]`, written for users) updated
 - [ ] ADR added or updated in `docs/adr/`, or not needed (see `AGENTS.md`)
 - [ ] Fast check passes; full check passes where the change can affect it
+- [ ] Auto-merge set (merges when the PR profile is green); not on a release pull request
+- [ ] Release pull request only: release profile green, tested on a test instance (where, what), ADRs and decisions since the last release listed
 - [ ] No secrets, personal data or generated files
 - [ ] Breaking change or hardware claim: called out above, with evidence and upgrade notes
 
