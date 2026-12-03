@@ -556,8 +556,10 @@ def forgejo_slug(url: str) -> str:
 def forgejo_token() -> str:
     if os.environ.get("FORGEJO_TOKEN"):
         return os.environ["FORGEJO_TOKEN"]
-    cfg = Path.home() / ".config" / "tea" / "config.yml"
-    m = re.search(r"^\s*token:\s*(\S+)", cfg.read_text(encoding="utf-8"), re.MULTILINE) if cfg.exists() else None
+    # tea keeps its login in the OS config folder: ~/.config on Linux, Application Support on macOS (#39).
+    cfgs = [Path.home() / d / "tea" / "config.yml" for d in (".config", "Library/Application Support")]
+    cfg = next((c for c in cfgs if c.exists()), None)
+    m = re.search(r"^\s*token:\s*(\S+)", cfg.read_text(encoding="utf-8"), re.MULTILINE) if cfg else None
     if not m:
         raise SystemExit("no Forgejo token: set FORGEJO_TOKEN or log in with the tea CLI")
     return m.group(1)
@@ -575,6 +577,27 @@ def forgejo_client(api: str, token: str):
             body = r.read()
         return json.loads(body) if body else None
     return call
+
+
+def forgejo_pr_checks(call, repo: str, sample: int = 3) -> list[str]:
+    """The repository's own PR profile: pull-request contexts that ran on every sampled pull request.
+
+    Auto-merge waits only for required checks (ADR-0012, #39). Samples the latest merged pull
+    requests that are not release pull requests (those add the release profile). A job that ran,
+    whatever its result, is required (a red one was merged only because it was not); a job skipped
+    on one of them (release profile, path filter, condition) is left out, so it cannot block merges."""
+    ran: list[set[str]] = []
+    for pr in call("GET", f"/repos/{repo}/pulls?state=closed&sort=recentupdate&limit=20") or []:
+        if not pr.get("merged") or pr["head"]["ref"].startswith("release/"):
+            continue
+        status = call("GET", f"/repos/{repo}/commits/{pr['head']['sha']}/status") or {}
+        seen = {s["context"] for s in status.get("statuses") or []
+                if s.get("status") != "skipped" and s["context"].endswith("(pull_request)")}
+        if seen:
+            ran.append(seen)
+        if len(ran) == sample:
+            break
+    return sorted(set.intersection(*ran)) if ran else []
 
 
 def cmd_forgejo(repo: str, api: str, checks: list[str], dry: bool, call=None) -> int:
@@ -597,7 +620,7 @@ def cmd_forgejo(repo: str, api: str, checks: list[str], dry: bool, call=None) ->
             do(f"create label {name}", "POST", f"/repos/{repo}/labels",
                {"name": name, "color": f"#{color}", "description": desc})
     branch = info["default_branch"]
-    contexts = list(dict.fromkeys([*checks, *FORGEJO_CHECKS]))
+    contexts = list(dict.fromkeys([*checks, *FORGEJO_CHECKS, *forgejo_pr_checks(call, repo)]))
     rules = {r["rule_name"]: r for r in call("GET", f"/repos/{repo}/branch_protections") or []}
     if branch in rules:
         have = rules[branch].get("status_check_contexts") or []
