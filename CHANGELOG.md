@@ -40,6 +40,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ### Fixed
 
+- PR hygiene no longer fails on Dependabot pull requests (#37): it reads the labels when it runs
+  instead of from the event, so the run for `opened` sees the `dependencies` label Dependabot adds
+  right after, and the managed `pr-hygiene.yml` cancels the run of an earlier event of the same
+  pull request. Auto-merge goes through again; the weekly update rolls the caller out.
 - PR hygiene recognises a release pull request that bumps the version in a
   `manifest.json` (Home Assistant integrations, browser extensions); before, such a release
   needed the `no-test-change` waiver.

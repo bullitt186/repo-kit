@@ -854,7 +854,7 @@ class KitTest(unittest.TestCase):
         self.assertIn(f"hygiene-reusable.yml@{PINNED} # stable-v2\n", wf)
         self.assertIn(f"security-reusable.yml@{PINNED} # stable-v2\n",
                       (r.root / ".github/workflows/security.yml").read_text())
-        self.assertNotIn("{{", wf)
+        self.assertNotIn("{{KIT_SHA}}", wf)   # the placeholder is resolved; ${{ }} expressions stay
         self.assertFalse((r.root / ".forgejo").exists())
 
     def test_pin_moves_on_apply_and_any_pin_is_in_sync_for_check(self) -> None:
@@ -1032,6 +1032,26 @@ class ThreeGatesTest(unittest.TestCase):
         for rel in ("templates/managed/.github/workflows/security.yml",
                     "templates/managed-forgejo/.forgejo/workflows/security.yml"):
             self.assertIn('cron: "23 4 * * *"', (KIT / rel).read_text(encoding="utf-8"), rel)
+
+
+class HygieneEventRaceTest(unittest.TestCase):
+    """#37: Dependabot opens a pull request, then adds labels; each event starts PR hygiene.
+
+    The `opened` run must not judge without the `dependencies` label, and only the latest event's
+    run may count for the commit."""
+
+    def test_reusable_reads_labels_at_run_time_not_from_the_event(self) -> None:
+        text = (KIT / ".github/workflows/hygiene-reusable.yml").read_text(encoding="utf-8")
+        self.assertNotIn("github.event.pull_request.labels", text)
+        self.assertIn("\n          LABELS=$(gh api \"repos/$REPO/pulls/$NUMBER\" --jq '[.labels[].name] | join(\",\")')\n",
+                      text)
+        self.assertIn("          GH_TOKEN: ${{ github.token }}\n", text)   # gh needs it to read the pull request
+        self.assertIn('--labels "$LABELS"', text)
+
+    def test_caller_cancels_the_runs_of_earlier_events(self) -> None:
+        text = (KIT / "templates/managed/.github/workflows/pr-hygiene.yml").read_text(encoding="utf-8")
+        self.assertIn("concurrency:\n  group: pr-hygiene-${{ github.event.pull_request.number }}\n"
+                      "  cancel-in-progress: true\n", text)
 
 
 if __name__ == "__main__":

@@ -6,6 +6,12 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, labeled, unlabeled, edited]
 
+# One run per pull request: a new event (Dependabot adds labels right after opening) cancels the
+# run of the previous one, so only the latest state counts for the commit (#37).
+concurrency:
+  group: pr-hygiene-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
   pull-requests: read
