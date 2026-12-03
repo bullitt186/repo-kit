@@ -42,8 +42,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 - Forgejo auto-merge could merge a pull request whose tests were still running or red: only
   `PR hygiene` and the secret scan were required (#39). `kit.py forgejo` now also requires the
-  repository's own PR-profile checks, taken from the checks its latest merged pull requests all
-  passed. Run `kit.py forgejo owner/repo --api …` again for every Forgejo repository; GitHub
+  repository's own PR-profile checks, taken from the checks that ran on each of its latest merged
+  pull requests (a job skipped there, such as a release-profile job, stays optional). Run `kit.py forgejo owner/repo --api …` again for every Forgejo repository; GitHub
   rulesets already list each repository's checks.
 - `kit.py` finds the tea login on macOS (`~/Library/Application Support/tea/config.yml`).
 

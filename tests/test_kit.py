@@ -562,7 +562,7 @@ class ForgejoConfigTest(unittest.TestCase):
 
     def test_required_checks_include_the_pr_profile_of_merged_pull_requests(self) -> None:
         # #39: auto-merge waits only for required checks, so the repository's own PR-profile jobs
-        # must be required. Taken from what every sampled merged pull request passed.
+        # must be required. Taken from what ran on every sampled merged pull request.
         kit = self.kit()
         ok = lambda c: {"context": c, "status": "success"}  # noqa: E731
         gate, docs = "CI / Quality gate (pull_request)", "CI / Docs (pull_request)"
@@ -576,8 +576,9 @@ class ForgejoConfigTest(unittest.TestCase):
         push = ok("CI / Deploy (push)")   # not a pull-request context: never required
         statuses = {
             "rel": [ok(gate), ok(docs), ok("CI / End-to-end (pull_request)")],
-            "red": [{"context": gate, "status": "failure"}, ok(kit.FORGEJO_CHECKS[1])],
-            "a1": [ok(gate), ok(docs), push, ok(kit.FORGEJO_CHECKS[0])],
+            "red": [ok(kit.FORGEJO_CHECKS[1])],   # unmerged: gate never ran here
+            # merged while red, because the gate was not required: it must become required
+            "a1": [{"context": gate, "status": "failure"}, ok(docs), push, ok(kit.FORGEJO_CHECKS[0])],
             "b1": [ok(gate), ok(docs), push],
             "c1": [ok(gate), {"context": docs, "status": "skipped"}, push],   # path-filtered job: not required
         }

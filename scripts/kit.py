@@ -580,23 +580,24 @@ def forgejo_client(api: str, token: str):
 
 
 def forgejo_pr_checks(call, repo: str, sample: int = 3) -> list[str]:
-    """The repository's own PR profile: pull-request contexts that every sampled pull request passed.
+    """The repository's own PR profile: pull-request contexts that ran on every sampled pull request.
 
     Auto-merge waits only for required checks (ADR-0012, #39). Samples the latest merged pull
-    requests that are not release pull requests (those add the release profile); a job that was
-    skipped or failed on one of them (path filter, condition) is left out, so it cannot block merges."""
-    passed: list[set[str]] = []
+    requests that are not release pull requests (those add the release profile). A job that ran,
+    whatever its result, is required (a red one was merged only because it was not); a job skipped
+    on one of them (release profile, path filter, condition) is left out, so it cannot block merges."""
+    ran: list[set[str]] = []
     for pr in call("GET", f"/repos/{repo}/pulls?state=closed&sort=recentupdate&limit=20") or []:
         if not pr.get("merged") or pr["head"]["ref"].startswith("release/"):
             continue
         status = call("GET", f"/repos/{repo}/commits/{pr['head']['sha']}/status") or {}
-        ok = {s["context"] for s in status.get("statuses") or []
-              if s.get("status") == "success" and s["context"].endswith("(pull_request)")}
-        if ok:
-            passed.append(ok)
-        if len(passed) == sample:
+        seen = {s["context"] for s in status.get("statuses") or []
+                if s.get("status") != "skipped" and s["context"].endswith("(pull_request)")}
+        if seen:
+            ran.append(seen)
+        if len(ran) == sample:
             break
-    return sorted(set.intersection(*passed)) if passed else []
+    return sorted(set.intersection(*ran)) if ran else []
 
 
 def cmd_forgejo(repo: str, api: str, checks: list[str], dry: bool, call=None) -> int:
