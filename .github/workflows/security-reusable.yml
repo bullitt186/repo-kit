@@ -40,7 +40,7 @@ jobs:
         id: last
         # The newest tag reachable from the pull request; the first release compares with the root commit.
         run: echo "ref=$(git describe --tags --abbrev=0 HEAD 2>/dev/null || git rev-list --max-parents=0 HEAD | tail -1)" >> "$GITHUB_OUTPUT"
-      - uses: actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294 # v5
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5
         with:
           fail-on-severity: high
           base-ref: ${{ steps.last.outputs.ref }}
