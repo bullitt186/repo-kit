@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 KIT = Path(__file__).resolve().parent.parent
@@ -511,8 +512,10 @@ class ProtectedPushTest(unittest.TestCase):
 
 
 class ForgejoConfigTest(unittest.TestCase):
-    def fake(self, protections: list, fork: bool = False):
+    def fake(self, protections: list, fork: bool = False, pulls: list | None = None,
+             statuses: dict | None = None):
         calls = []
+        pulls, statuses = pulls or [], statuses or {}
         def call(method, path, data=None):
             calls.append((method, path, data))
             if method == "GET" and path == "/repos/o/r":
@@ -521,6 +524,10 @@ class ForgejoConfigTest(unittest.TestCase):
                 return [{"name": "bug", "id": 7}]
             if method == "GET" and path == "/repos/o/r/branch_protections":
                 return protections
+            if method == "GET" and path.startswith("/repos/o/r/pulls?"):
+                return pulls
+            if method == "GET" and path.startswith("/repos/o/r/commits/"):
+                return {"statuses": statuses.get(path.split("/")[5], [])}
             return None
         return call, calls
 
@@ -552,6 +559,53 @@ class ForgejoConfigTest(unittest.TestCase):
         self.assertIn("warning: keeping existing required check 'Old / x (pull_request)'", out.getvalue())
         patch = next(d for m, p, d in calls if m == "PATCH" and p == "/repos/o/r/branch_protections/main")
         self.assertEqual(patch["status_check_contexts"], ["Old / x (pull_request)", *kit.FORGEJO_CHECKS])
+
+    def test_required_checks_include_the_pr_profile_of_merged_pull_requests(self) -> None:
+        # #39: auto-merge waits only for required checks, so the repository's own PR-profile jobs
+        # must be required. Taken from what ran on every sampled merged pull request.
+        kit = self.kit()
+        ok = lambda c: {"context": c, "status": "success"}  # noqa: E731
+        gate, docs = "CI / Quality gate (pull_request)", "CI / Docs (pull_request)"
+        pulls = [
+            {"merged": True, "head": {"ref": "release/v1.2.0", "sha": "rel"}},   # release profile: not sampled
+            {"merged": False, "head": {"ref": "probe", "sha": "red"}},           # closed unmerged: not sampled
+            {"merged": True, "head": {"ref": "a", "sha": "a1"}},
+            {"merged": True, "head": {"ref": "b", "sha": "b1"}},
+            {"merged": True, "head": {"ref": "c", "sha": "c1"}},
+        ]
+        push = ok("CI / Deploy (push)")   # not a pull-request context: never required
+        statuses = {
+            "rel": [ok(gate), ok(docs), ok("CI / End-to-end (pull_request)")],
+            "red": [ok(kit.FORGEJO_CHECKS[1])],   # unmerged: gate never ran here
+            # merged while red, because the gate was not required: it must become required
+            "a1": [{"context": gate, "status": "failure"}, ok(docs), push, ok(kit.FORGEJO_CHECKS[0])],
+            "b1": [ok(gate), ok(docs), push],
+            "c1": [ok(gate), {"context": docs, "status": "skipped"}, push],   # path-filtered job: not required
+        }
+        call, calls = self.fake([], pulls=pulls, statuses=statuses)
+        with contextlib.redirect_stdout(io.StringIO()):
+            kit.cmd_forgejo("o/r", "api", [], False, call=call)
+        post = next(d for m, p, d in calls if m == "POST" and p == "/repos/o/r/branch_protections")
+        self.assertEqual(post["status_check_contexts"], [*kit.FORGEJO_CHECKS, gate])
+
+    def test_no_merged_pull_requests_add_no_checks(self) -> None:
+        kit = self.kit()
+        call, calls = self.fake([])
+        with contextlib.redirect_stdout(io.StringIO()):
+            kit.cmd_forgejo("o/r", "api", [], False, call=call)
+        post = next(d for m, p, d in calls if m == "POST" and p == "/repos/o/r/branch_protections")
+        self.assertEqual(post["status_check_contexts"], kit.FORGEJO_CHECKS)
+
+    def test_tea_login_is_found_on_macos(self) -> None:
+        kit = self.kit()
+        with tempfile.TemporaryDirectory() as home:
+            cfg = Path(home) / "Library" / "Application Support" / "tea" / "config.yml"
+            cfg.parent.mkdir(parents=True)
+            cfg.write_text("logins:\n  - name: forge\n    token: abc123\n", encoding="utf-8")
+            env = {k: v for k, v in os.environ.items() if k != "FORGEJO_TOKEN"}
+            with unittest.mock.patch.dict(os.environ, env, clear=True), \
+                 unittest.mock.patch.object(Path, "home", return_value=Path(home)):
+                self.assertEqual(kit.forgejo_token(), "abc123")
 
     def test_forgejo_slug(self) -> None:
         kit = self.kit()

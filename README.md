@@ -91,7 +91,13 @@ deletion) and one that protects `v*` tags. Existing rulesets are kept; missing
 checks are added.
 
 `forgejo` creates the same labels on Forgejo; Renovate silently drops a label
-that does not exist there. `score` turns `updates` yellow when origin's
+that does not exist there. It protects the default branch and requires `PR hygiene`,
+the secret scan, the checks passed with `--checks` and the repository's own PR
+profile: every pull-request check that ran (passed or not; skipped ones excluded)
+on each of the latest three merged pull requests, release pull requests excluded. Forgejo's auto-merge waits only for
+required checks, so run it again after adding a job to the PR profile. The token
+comes from `FORGEJO_TOKEN` or the tea login (`~/.config/tea` or, on macOS,
+`~/Library/Application Support/tea`). `score` turns `updates` yellow when origin's
 repository lacks the `dependencies` label; it reads the labels with `gh` on
 GitHub and, on Forgejo, only when `FORGEJO_API` and a token are set (otherwise it
 gives no verdict on the label).
