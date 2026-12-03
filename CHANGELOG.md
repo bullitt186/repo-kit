@@ -40,6 +40,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ### Fixed
 
+- PR hygiene no longer fails on Dependabot pull requests (#37): it reads the labels when it runs
+  instead of from the event, so the run for `opened` sees the `dependencies` label Dependabot adds
+  right after, and the managed `pr-hygiene.yml` cancels the run of an earlier event of the same
+  pull request. Auto-merge goes through again; the weekly update rolls the caller out.
 - Forgejo auto-merge could merge a pull request whose tests were still running or red: only
   `PR hygiene` and the secret scan were required (#39). `kit.py forgejo` now also requires the
   repository's own PR-profile checks, taken from the checks that ran on each of its latest merged

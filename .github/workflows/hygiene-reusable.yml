@@ -26,10 +26,15 @@ jobs:
       - name: Check
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
-          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
           ASSOCIATION: ${{ github.event.pull_request.author_association }}
           BODY: ${{ github.event.pull_request.body }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.pull_request.number }}
         run: |
+          # Labels as they are now, not as the event saw them: Dependabot adds `dependencies`
+          # after `opened`, and that run must not fail for the missing label (#37).
+          LABELS=$(gh api "repos/$REPO/pulls/$NUMBER" --jq '[.labels[].name] | join(",")')
           printf '%s' "$BODY" > "$RUNNER_TEMP/pr-body.md"
           python3 .repo-kit/scripts/pr_hygiene.py --base "$BASE" --labels "$LABELS" \
             --author-association "$ASSOCIATION" --body-file "$RUNNER_TEMP/pr-body.md"
