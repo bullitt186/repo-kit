@@ -26,10 +26,22 @@ jobs:
 
   dependency-review:
     name: Dependency review
-    # Free for public repositories only; private ones rely on the weekly scan.
-    if: github.event_name == 'pull_request' && github.event.repository.private == false
+    # Release profile (ADR-0012): a release pull request against the last release tag. Free for
+    # public repositories only; private ones rely on the nightly scan and Dependabot alerts.
+    if: >-
+      github.event_name == 'pull_request' && startsWith(github.head_ref, 'release/')
+      && github.event.repository.private == false
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Last release
+        id: last
+        # The newest tag reachable from the pull request; the first release compares with the root commit.
+        run: echo "ref=$(git describe --tags --abbrev=0 HEAD 2>/dev/null || git rev-list --max-parents=0 HEAD | tail -1)" >> "$GITHUB_OUTPUT"
       - uses: actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294 # v5
         with:
           fail-on-severity: high
+          base-ref: ${{ steps.last.outputs.ref }}
+          head-ref: ${{ github.event.pull_request.head.sha }}
