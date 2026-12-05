@@ -28,6 +28,35 @@ green. The required checks of the branch protection are these.
 Coverage is reported with the tests (category 1). A repository may set a minimum that blocks; it
 is only ever raised, never lowered to make a change pass.
 
+### Skip the second run on the default branch
+
+A merge starts the workflow again on the default branch, mostly on the very tree the pull request
+already tested. A repository may skip the heavy test jobs for that push
+([ADR-0013](adr/0013-skip-tests-for-an-already-tested-tree.md)): a first job `gate` runs
+`scripts/tested_tree.py` (fetched from the `stable-v2` branch like `pr_hygiene.py`) and the heavy
+jobs get `needs: gate` and `if: needs.gate.outputs.tested != 'true'`. The gate answers `true` only
+for a push whose tree equals a pull request head with a green `<workflow> / … (pull_request)` status;
+on pull requests, on a different tree and on any error it answers `false`, so the tests run. Never
+skip the secret scan or anything of the release profile this way, and keep the job names, the
+required checks are those of the pull request.
+
+```yaml
+  gate:
+    runs-on: light
+    outputs:
+      tested: ${{ steps.gate.outputs.tested }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - id: gate
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/bullitt186/repo-kit/stable-v2/scripts/tested_tree.py -o /tmp/tested_tree.py
+          python3 /tmp/tested_tree.py
+```
+
 ## Release profile: release pull requests and nightly
 
 Everything slow or expensive. On a release pull request it blocks the release; at night it reports

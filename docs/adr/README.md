@@ -23,3 +23,4 @@ numbered in order, written from `template.md`. When to write one: `AGENTS.md`.
 | [0010](0010-no-kit-in-forks.md) | No kit in forks of other people's projects | Accepted |
 | [0011](0011-callers-pin-the-stable-commit.md) | Callers pin the reusable workflows to the stable commit | Accepted |
 | [0012](0012-three-gates.md) | Three gates: loop, integrate, release | Accepted |
+| [0013](0013-skip-tests-for-an-already-tested-tree.md) | Skip the heavy tests on the default branch for an already tested tree | Accepted |

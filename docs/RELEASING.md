@@ -27,7 +27,9 @@ A repository that deploys automatically deploys from release tags, never from ev
 ## Steps
 
 1. **Scope.** List what goes in from the merged changes and what stays out.
-2. **Check** the exact commit: full local check. Earlier results do not count.
+2. **Check** the exact commit: full local check. Earlier results do not count, except a green CI run of the same git tree
+   (`git rev-parse <commit>^{tree}`), which is what the skipped second run on the default branch relies on
+   ([CI standard](CI_STANDARD.md)).
 3. **Release pull request** from a branch `release/vX.Y.Z` (the name selects the release profile
    of the [CI standard](CI_STANDARD.md)): version bump and changelog section, written for users.
    PR hygiene passes it without waiver labels when the manifests change nothing but their version
