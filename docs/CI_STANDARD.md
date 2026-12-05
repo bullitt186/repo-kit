@@ -34,7 +34,7 @@ A merge starts the workflow again on the default branch, mostly on the very tree
 already tested. A repository may skip the heavy test jobs for that push
 ([ADR-0013](adr/0013-skip-tests-for-an-already-tested-tree.md)): a first job `gate` runs
 `scripts/tested_tree.py` (fetched from the `stable-v2` branch like `pr_hygiene.py`) and the heavy
-jobs get `needs: gate` and `if: needs.gate.outputs.tested != 'true'`. The gate answers `true` only
+jobs get `needs: gate` and `if: ${{ !cancelled() && needs.gate.outputs.tested != 'true' }}` (the `!cancelled()` keeps the fail-safe when the gate job itself fails). The gate answers `true` only
 for a push whose tree equals a pull request head with a green `<workflow> / … (pull_request)` status;
 on pull requests, on a different tree and on any error it answers `false`, so the tests run. Never
 skip the secret scan or anything of the release profile this way, and keep the job names, the
