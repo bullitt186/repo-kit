@@ -122,6 +122,10 @@ def changed_lines(base: str, root: Path) -> dict[str, int]:
     return lines
 
 
+XCODEGEN_VERSION = re.compile(
+    r"^(\s*(?:CFBundleShortVersionString|CFBundleVersion|MARKETING_VERSION|CURRENT_PROJECT_VERSION)\s*:).*$")
+
+
 def show(rev: str, path: str, root: Path) -> str | None:
     res = subprocess.run(["git", "show", f"{rev}:{path}"], cwd=root, capture_output=True, text=True, check=False)
     return res.stdout if res.returncode == 0 else None
@@ -135,6 +139,8 @@ def load(path: str, text: str) -> dict | None:
             data = json.loads(text)
         elif name in ("pyproject.toml", "uv.lock") and tomllib is not None:
             data = tomllib.loads(text)
+        elif name == "project.yml":   # XcodeGen; no YAML parser in the standard library, so line by line
+            data = {"lines": text.splitlines()}
         else:
             return None
     except ValueError:
@@ -152,6 +158,8 @@ def without_version(path: str, text: str) -> dict | None:
         data.get("packages", {}).get("", {}).pop("version", None)     # package-lock.json root entry
         data.get("project", {}).pop("version", None)                  # pyproject.toml (PEP 621)
         data.get("tool", {}).get("poetry", {}).pop("version", None)   # pyproject.toml (Poetry)
+        if Path(path).name == "project.yml":
+            data["lines"] = [XCODEGEN_VERSION.sub(r"\1", line) for line in data["lines"]]
         for pkg in data.get("package", []) if Path(path).name == "uv.lock" else []:
             source = pkg.get("source", {})
             if source.get("editable") == "." or source.get("virtual") == ".":   # the project itself

@@ -294,6 +294,24 @@ class ReleasePullRequestTest(unittest.TestCase):
                   "custom_components/app/manifest.json": manifest.format(req='"x"', v="1.3.0")})
         self.assertIn("code changed without a test change", r.hygiene().stdout)
 
+    XCODEGEN = ("name: App\ntargets:\n  App:\n    type: application\n    platform: {p}\n"
+                "    info:\n      path: App/Info.plist\n      properties:\n"
+                "        CFBundleShortVersionString: \"{v}\"\n        CFBundleVersion: \"{b}\"\n"
+                "    settings:\n      base:\n        MARKETING_VERSION: {v}\n        CURRENT_PROJECT_VERSION: {b}\n")
+
+    def test_xcodegen_release_passes(self) -> None:
+        r = Repo({"CHANGELOG.md": CHANGELOG_BEFORE, "project.yml": self.XCODEGEN.format(p="iOS", v="2.7.0", b="41")})
+        r.commit({"CHANGELOG.md": CHANGELOG_RELEASED, "project.yml": self.XCODEGEN.format(p="iOS", v="2.8.0", b="42")})
+        res = r.hygiene()
+        self.assertEqual(res.returncode, 0, res.stdout)
+        self.assertIn("release pull request", res.stdout)
+
+    def test_xcodegen_with_other_change_is_no_release(self) -> None:
+        r = Repo({"CHANGELOG.md": CHANGELOG_BEFORE, "project.yml": self.XCODEGEN.format(p="iOS", v="2.7.0", b="41")})
+        r.commit({"CHANGELOG.md": CHANGELOG_RELEASED,
+                  "project.yml": self.XCODEGEN.format(p="macOS", v="2.8.0", b="42")})
+        self.assertIn("code changed without a test change", r.hygiene().stdout)
+
     def test_release_with_code_change_fails(self) -> None:
         r = self.python()
         r.commit({"CHANGELOG.md": CHANGELOG_RELEASED, "pyproject.toml": PYPROJECT.format(v="1.3.0", deps=""),
