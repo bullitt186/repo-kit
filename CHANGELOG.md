@@ -10,7 +10,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 - Skip the second CI run (ADR-0013): `scripts/tested_tree.py` tells a push to the default branch
   whether its tree was already tested green on a pull request, so the heavy test jobs can be
   skipped. Repositories opt in by adding a `gate` job to their `ci.yml`
-  ([CI standard](docs/CI_STANDARD.md)); nothing changes until they do. Any doubt runs the tests.
+  ([CI standard](docs/CI_STANDARD.md), with the `if:` that also runs the tests when the gate job fails); nothing changes until they do. Any doubt runs the tests.
 - Three gates (ADR-0012, #33): the stop hook seed also scans the uncommitted changes for secrets
   when gitleaks is installed (loop gate). Existing repositories copy the new block from
   `templates/seed/scripts/agent-stop-check.sh` by hand; the weekly update does not touch seeds.
