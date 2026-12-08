@@ -44,6 +44,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ### Fixed
 
+- PR hygiene keeps the `dependencies` exemption when a follow-up commit on a bot pull request only
+  reformats code (the file is equal once whitespace is ignored) or only edits tool configuration
+  (`ruff.toml`, `tsconfig*.json`, `jsconfig*.json`, ESLint, Prettier, Biome, mypy, flake8, rustfmt
+  config) (#44). Any other change, including a new file, still needs a test and a changelog entry.
+  Quote or trailing-comma changes are not whitespace and still need the waiver label.
 - PR hygiene recognises a release pull request of an iOS app built with XcodeGen (#42): the
   version keys `CFBundleShortVersionString`, `CFBundleVersion`, `MARKETING_VERSION` and
   `CURRENT_PROJECT_VERSION` in `project.yml` count as a version bump; any other change to

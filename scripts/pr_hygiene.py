@@ -72,6 +72,14 @@ DEPENDENCY_FILES = [
     "**/*.lock", "*.lock", "**/package-lock.json", "package-lock.json", "**/pnpm-lock.yaml", "pnpm-lock.yaml",
     "**/go.sum", "go.sum", "**/Gemfile", "Gemfile", "**/composer.json", "composer.json",
 ]
+# Tool configuration (lint, format, type check): a follow-up fix to a dependency pull request may edit
+# it. pyproject.toml is already in DEPENDENCY_FILES. #44
+TOOL_CONFIG = [
+    "**/ruff.toml", "ruff.toml", "**/.ruff.toml", ".ruff.toml", "**/tsconfig*.json", "tsconfig*.json",
+    "**/jsconfig*.json", "jsconfig*.json", "**/.eslintrc*", ".eslintrc*", "**/eslint.config.*", "eslint.config.*",
+    "**/.prettierrc*", ".prettierrc*", "**/prettier.config.*", "prettier.config.*", "**/biome.json*", "biome.json*",
+    "**/mypy.ini", "mypy.ini", "**/.flake8", ".flake8", "**/.editorconfig", "**/rustfmt.toml", "rustfmt.toml",
+]
 VERSION_HEADING = re.compile(r"^## \[?v?\d+\.\d+[^\]\s]*\]?(\s.*)?$")
 LINK_REFERENCE = re.compile(r"^\[[^\]]+\]:\s*\S+$")   # Keep a Changelog compare links at the bottom
 EXTERNAL = {"CONTRIBUTOR", "FIRST_TIME_CONTRIBUTOR", "FIRST_TIMER", "NONE"}
@@ -185,6 +193,14 @@ def is_release_changelog(old: str, new: str) -> bool:
             elif not LINK_REFERENCE.match(b[j]):
                 return False
     return len(headings) == 1 and headings[0] > 0 and b[headings[0] - 1].startswith("## [Unreleased]")
+
+
+def only_whitespace_changed(base: str, root: Path, path: str) -> bool:
+    """The file exists on both sides and differs only in whitespace (re-indent, line joins and splits)."""
+    rev = subprocess.run(["git", "merge-base", base, "HEAD"], cwd=root, capture_output=True, text=True,
+                         check=True).stdout.strip()
+    old, new = show(rev, path, root), show("HEAD", path, root)
+    return old is not None and new is not None and "".join(old.split()) == "".join(new.split())
 
 
 def is_release(base: str, root: Path, code: list[str], changelog: str) -> bool:
@@ -306,8 +322,9 @@ def main() -> int:
 
     errors: list[str] = []
     warnings: list[str] = []
-    if "dependencies" in labels and code and all(match(p, DEPENDENCY_FILES) for p in code):
-        code = []   # dependency update: CI is the test, the bot writes the release notes
+    if "dependencies" in labels and code and all(
+            match(p, DEPENDENCY_FILES + TOOL_CONFIG) or only_whitespace_changed(args.base, root, p) for p in code):
+        code = []   # dependency update (and its format or tool-config fixes): CI is the test
     if is_release(args.base, root, code, changelog):
         print("PR hygiene: release pull request (version bump and changelog section only)")
         code = []   # docs/RELEASING.md: the release is tested by the full check on the exact commit

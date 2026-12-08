@@ -201,6 +201,28 @@ class DependencyUpdateTest(unittest.TestCase):
         r.commit({"package.json": '{"a": "2"}\n', "src/app.py": "x = 3\n"})
         self.assertEqual(r.hygiene("dependencies").returncode, 1)
 
+    def test_followup_that_only_reformats_keeps_the_exemption(self) -> None:   # #44 criterion 1
+        r = Repo({"CHANGELOG.md": "# C\n", "package.json": "{}\n", "src/app.py": "f(a, b)\n"})
+        r.commit({"package.json": '{"a": "2"}\n', "src/app.py": "f(\n    a,\n    b\n)\n"})
+        self.assertEqual(r.hygiene().returncode, 1)                  # without the label it is code
+        self.assertEqual(r.hygiene("dependencies").returncode, 0, r.hygiene("dependencies").stdout)
+
+    def test_followup_that_only_edits_tool_config_keeps_the_exemption(self) -> None:   # #44 criterion 2
+        r = Repo({"CHANGELOG.md": "# C\n", "package.json": "{}\n", "tsconfig.json": "{}\n"})
+        r.commit({"package.json": '{"a": "2"}\n', "tsconfig.json": '{"compilerOptions": {"types": []}}\n'})
+        self.assertEqual(r.hygiene().returncode, 1)
+        self.assertEqual(r.hygiene("dependencies").returncode, 0, r.hygiene("dependencies").stdout)
+
+    def test_followup_that_changes_behaviour_still_fails(self) -> None:   # #44 criterion 3
+        r = Repo({"CHANGELOG.md": "# C\n", "package.json": "{}\n", "src/app.py": "f(a, b)\n"})
+        r.commit({"package.json": '{"a": "2"}\n', "src/app.py": "f(a, c)\n"})
+        self.assertEqual(r.hygiene("dependencies").returncode, 1)
+
+    def test_followup_that_adds_a_new_source_file_still_fails(self) -> None:
+        r = Repo({"CHANGELOG.md": "# C\n", "package.json": "{}\n"})
+        r.commit({"package.json": '{"a": "2"}\n', "src/new.py": "\n"})
+        self.assertEqual(r.hygiene("dependencies").returncode, 1)
+
 
 CHANGELOG_BEFORE = """# Changelog
 
