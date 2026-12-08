@@ -44,6 +44,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ### Fixed
 
+- PR hygiene recognises a release pull request of an iOS app built with XcodeGen (#42): the
+  version keys `CFBundleShortVersionString`, `CFBundleVersion`, `MARKETING_VERSION` and
+  `CURRENT_PROJECT_VERSION` in `project.yml` count as a version bump; any other change to
+  `project.yml` still counts as code. Such releases no longer need the `no-test-change` waiver.
 - PR hygiene no longer fails on Dependabot pull requests (#37): it reads the labels when it runs
   instead of from the event, so the run for `opened` sees the `dependencies` label Dependabot adds
   right after, and the managed `pr-hygiene.yml` cancels the run of an earlier event of the same
