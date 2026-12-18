@@ -20,11 +20,6 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
   when gitleaks is installed (loop gate). Existing repositories copy the new block from
   `templates/seed/scripts/agent-stop-check.sh` by hand; the weekly update does not touch seeds.
 
-### Fixed
-
-- `kit.py update` reports an old, unregistered worktree folder as `failed: worktree remove …`
-  instead of crashing, and leaves the folder alone.
-
 ### Changed
 
 - The Forgejo workflows `pr-hygiene.yml` and `security.yml` use `actions/checkout@v7` (was v4);
@@ -54,6 +49,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ### Fixed
 
+- `kit.py update` reports an old, unregistered worktree folder as `failed: worktree remove …`
+  instead of crashing, and leaves the folder alone.
 - PR hygiene keeps the `dependencies` exemption when a follow-up commit on a bot pull request only
   reformats code (the file is equal once whitespace is ignored) or only edits tool configuration
   (`ruff.toml`, `tsconfig*.json`, `jsconfig*.json`, ESLint, Prettier, Biome, mypy, flake8, rustfmt
