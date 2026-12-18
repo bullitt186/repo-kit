@@ -7,6 +7,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ### Added
 
+- `kit.py update` reads two optional settings from `.github/repo-kit.yml`: `worktree_dir` (folder
+  of the throwaway worktree, default `.claude/worktrees`) and `commit_prefix` (a command the
+  commit runs behind, e.g. into a dev container, for pre-commit hooks that need the dev
+  environment). Without them nothing changes.
+
 - Skip the second CI run (ADR-0013): `scripts/tested_tree.py` tells a push to the default branch
   whether its tree was already tested green on a pull request, so the heavy test jobs can be
   skipped. Repositories opt in by adding a `gate` job to their `ci.yml`
@@ -44,6 +49,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ### Fixed
 
+- `kit.py update` reports an old, unregistered worktree folder as `failed: worktree remove …`
+  instead of crashing, and leaves the folder alone.
 - PR hygiene keeps the `dependencies` exemption when a follow-up commit on a bot pull request only
   reformats code (the file is equal once whitespace is ignored) or only edits tool configuration
   (`ruff.toml`, `tsconfig*.json`, `jsconfig*.json`, ESLint, Prettier, Biome, mypy, flake8, rustfmt

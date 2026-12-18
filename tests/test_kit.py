@@ -809,6 +809,38 @@ class UpdateTest(unittest.TestCase):
         self.assertIn("finding(s) for an agent", out["status"])
         self.assertFalse((self.r.root / ".claude/worktrees/kit-update").exists())
 
+    def _kit_v1(self) -> None:
+        self.r.write({"AGENTS.md": "# A\n\n<!-- repo-kit:begin v1 -->\nold\n<!-- repo-kit:end -->\n"})
+        git(self.r.root, "add", "-A")
+        git(self.r.root, "commit", "-qm", "kit v1")
+        git(self.r.root, "push", "-q", "origin", "main")
+
+    def test_unregistered_old_worktree_folder_is_reported_not_crashing(self) -> None:
+        self._kit_v1()
+        old = self.r.root / ".claude/worktrees/kit-update"
+        old.mkdir(parents=True)
+        (old / "keep.txt").write_text("x", encoding="utf-8")
+        out = self.update()
+        self.assertTrue(out["status"].startswith("failed: worktree remove"), out)
+        self.assertTrue((old / "keep.txt").exists())   # never deleted by hand
+
+    def test_worktree_dir_and_commit_prefix_come_from_the_repository_settings(self) -> None:
+        self._kit_v1()
+        marker = self.r.root.parent / "prefix-ran"
+        wrapper = self.r.root.parent / "prefix.sh"
+        wrapper.write_text(f'#!/bin/sh\ntouch {marker}\nexec "$@"\n', encoding="utf-8")
+        wrapper.chmod(0o755)
+        (self.r.root / ".github").mkdir(exist_ok=True)
+        (self.r.root / ".github/repo-kit.yml").write_text(
+            f"worktree_dir: .worktrees\ncommit_prefix: {wrapper}\n", encoding="utf-8")
+        git(self.r.root, "add", "-A")
+        git(self.r.root, "commit", "-qm", "settings")
+        git(self.r.root, "push", "-q", "origin", "main")
+        out = self.update()
+        self.assertTrue(out["status"].startswith("update:"), out)
+        self.assertTrue(marker.exists())
+        self.assertFalse((self.r.root / ".claude/worktrees").exists())
+
     def test_scorecard_table_and_drop(self) -> None:
         tmp = Path(tempfile.mkdtemp())
         prev = tmp / "prev.md"
