@@ -31,6 +31,7 @@ import functools
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -362,6 +363,16 @@ def load_list(repo: Path, key: str) -> list[str]:
     return items
 
 
+def load_value(repo: Path, key: str, default: str = "") -> str:
+    """Scalar `key: value` of .github/repo-kit.yml, outer quotes stripped; `default` when absent."""
+    f = repo / ".github" / "repo-kit.yml"
+    for raw in (f.read_text(encoding="utf-8").splitlines() if f.exists() else []):
+        line = raw.split(" #")[0].rstrip()
+        if line.startswith(key + ":") and line.split(":", 1)[1].strip():
+            return line.split(":", 1)[1].strip().strip("\"'")
+    return default
+
+
 def cmd_score(repo: Path, as_json: bool) -> int:
     result = score(repo)
     points = [{"green": 1.0, "yellow": 0.5, "red": 0.0}[light] for light, _ in result.values() if light != "n/a"]
@@ -398,9 +409,9 @@ def cmd_update(repo: Path, push: bool) -> int:
         return 0
     git_out(repo, "fetch", "-q", "origin")
     default = git_out(repo, "symbolic-ref", "--short", "refs/remotes/origin/HEAD").removeprefix("origin/")
-    wt = repo / ".claude" / "worktrees" / "kit-update"
-    if wt.exists():
-        git_out(repo, "worktree", "remove", "--force", str(wt))
+    # Per repository: `worktree_dir` (relative to the repository) and `commit_prefix`, a command the
+    # commit runs behind (e.g. `docker compose … exec -T devcontainer`) for hooks that need the dev environment.
+    wt = repo / load_value(repo, "worktree_dir", ".claude/worktrees") / "kit-update"
     # A merged update branch can stay on the forge; a second run on the same day takes the next name.
     taken = set(git_out(repo, "ls-remote", "--heads", "origin").split())
     branch = base = f"chore/repo-kit-update-{dt.date.today():%Y%m%d}"
@@ -408,8 +419,10 @@ def cmd_update(repo: Path, push: bool) -> int:
     while f"refs/heads/{branch}" in taken:
         n += 1
         branch = f"{base}-{n}"
-    git_out(repo, "worktree", "add", "-q", "-B", branch, str(wt), f"origin/{default}")
     try:
+        if wt.exists():   # an unregistered old folder makes this fail: reported, never deleted by hand
+            git_out(repo, "worktree", "remove", "--force", str(wt))
+        git_out(repo, "worktree", "add", "-q", "-B", branch, str(wt), f"origin/{default}")
         before = score(wt)
         result["score"] = {k: light for k, (light, _) in before.items()}
         points = [{"green": 1.0, "yellow": 0.5, "red": 0.0}[v] for v in result["score"].values() if v != "n/a"]
@@ -424,7 +437,10 @@ def cmd_update(repo: Path, push: bool) -> int:
             return 0
         cmd_apply(wt)
         git_out(wt, "add", "-A")
-        git_out(wt, "commit", "-q", "-m", f"chore: repo-kit update (v{VERSION})\n\nFiles refreshed by kit.py update.")
+        prefix = shlex.split(load_value(repo, "commit_prefix"))
+        subprocess.run([*prefix, "git", "commit", "-q", "-m",
+                        f"chore: repo-kit update (v{VERSION})\n\nFiles refreshed by kit.py update."],
+                       cwd=wt, capture_output=True, text=True, check=True)
         todo = findings(wt)
         result["status"] = f"update: {len(changed)} file(s)" + (f", {len(todo)} finding(s) for an agent" if todo else "")
         result["findings"] = todo
@@ -462,7 +478,7 @@ def cmd_update(repo: Path, push: bool) -> int:
         return 0
     finally:
         print(json.dumps(result))
-        git_out(repo, "worktree", "remove", "--force", str(wt))
+        subprocess.run(["git", "worktree", "remove", "--force", str(wt)], cwd=repo, capture_output=True, check=False)
 
 
 def cmd_scorecard(out: Path, previous: Path | None) -> int:

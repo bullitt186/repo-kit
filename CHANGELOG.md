@@ -7,6 +7,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ### Added
 
+- `kit.py update` reads two optional settings from `.github/repo-kit.yml`: `worktree_dir` (folder
+  of the throwaway worktree, default `.claude/worktrees`) and `commit_prefix` (a command the
+  commit runs behind, e.g. into a dev container, for pre-commit hooks that need the dev
+  environment). Without them nothing changes.
+
 - Skip the second CI run (ADR-0013): `scripts/tested_tree.py` tells a push to the default branch
   whether its tree was already tested green on a pull request, so the heavy test jobs can be
   skipped. Repositories opt in by adding a `gate` job to their `ci.yml`
@@ -14,6 +19,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 - Three gates (ADR-0012, #33): the stop hook seed also scans the uncommitted changes for secrets
   when gitleaks is installed (loop gate). Existing repositories copy the new block from
   `templates/seed/scripts/agent-stop-check.sh` by hand; the weekly update does not touch seeds.
+
+### Fixed
+
+- `kit.py update` reports an old, unregistered worktree folder as `failed: worktree remove …`
+  instead of crashing, and leaves the folder alone.
 
 ### Changed
 

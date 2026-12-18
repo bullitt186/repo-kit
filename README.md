@@ -60,7 +60,9 @@ curl -fsSL https://raw.githubusercontent.com/bullitt186/repo-kit/stable-v2/scrip
 
 Settings (`.github/repo-kit.yml`): `test_paths` (globs, replace the defaults),
 `exempt_paths` (globs that are not code, added to the defaults), `changelog`
-(path or `none`), `max_lines` (default 800).
+(path or `none`), `max_lines` (default 800). `kit.py update` also reads `worktree_dir`
+(default `.claude/worktrees`) and `commit_prefix` (command the update commit runs behind, for
+pre-commit hooks that need a dev container).
 
 ## Standards
 
