@@ -17,6 +17,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ### Changed
 
+- Agents run only the tests of what they change while they work, and everything once at the end
+  (ADR-0014). The `AGENTS.md` block brings the rule with the weekly update.
+- The stop hook leaves out the fast check when `AGENT_STOP_FAST_CHECK=off` is set, for systems that
+  run the checks themselves afterwards. Existing repositories copy the line from
+  `templates/seed/scripts/agent-stop-check.sh` by hand.
 - The Forgejo workflows `pr-hygiene.yml` and `security.yml` use `actions/checkout@v7` (was v4);
   the weekly `kit.py update` rolls it out. Renovate pull requests that bump actions in these two
   files are superseded by it and can be closed.

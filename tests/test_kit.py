@@ -1010,6 +1010,31 @@ class KitManagedActionsTest(unittest.TestCase):
 class ThreeGatesTest(unittest.TestCase):
     """ADR-0012: the loop gate scans secrets, the release profile runs on release/* and nightly."""
 
+
+    def test_stop_hook_leaves_out_only_the_fast_check_when_told_to(self):
+        """AGENT_STOP_FAST_CHECK=off is for systems that run the checks themselves (ADR-0014)."""
+        seed = (KIT / "templates/seed/scripts/agent-stop-check.sh").read_text(encoding="utf-8")
+        with tempfile.TemporaryDirectory() as tmp:
+            hook = Path(tmp, "hook.sh")
+            hook.write_text(seed.replace('FAST_CHECK="TODO"', 'FAST_CHECK="touch ran; false"'), encoding="utf-8")
+            repo = Path(tmp, "repo")
+            repo.mkdir()
+            subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+            Path(repo, "a.txt").write_text("a\n", encoding="utf-8")
+            subprocess.run(["git", "add", "a.txt"], cwd=repo, check=True)
+
+            def stop(**env):
+                Path(repo, "ran").unlink(missing_ok=True)
+                done = subprocess.run(["bash", str(hook)], cwd=repo, env={**os.environ, **env},
+                                      capture_output=True, text=True, check=False)
+                return done.returncode, Path(repo, "ran").exists()
+
+            self.assertEqual(stop(), (2, True))
+            self.assertEqual(stop(AGENT_STOP_FAST_CHECK="on"), (2, True))
+            self.assertEqual(stop(AGENT_STOP_FAST_CHECK="off"), (0, False))
+            Path(repo, "a.txt").write_text("a \n", encoding="utf-8")
+            self.assertEqual(stop(AGENT_STOP_FAST_CHECK="off"), (2, False))
+
     def stop_hook(self, files: dict[str, str]) -> subprocess.CompletedProcess:
         r = Repo()
         self.addCleanup(r.tmp.cleanup)

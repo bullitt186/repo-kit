@@ -24,3 +24,4 @@ numbered in order, written from `template.md`. When to write one: `AGENTS.md`.
 | [0011](0011-callers-pin-the-stable-commit.md) | Callers pin the reusable workflows to the stable commit | Accepted |
 | [0012](0012-three-gates.md) | Three gates: loop, integrate, release | Accepted |
 | [0013](0013-skip-tests-for-an-already-tested-tree.md) | Skip the heavy tests on the default branch for an already tested tree | Accepted |
+| [0014](0014-test-what-you-change.md) | Agents test what they change, and everything once (amends 0012) | Accepted |
