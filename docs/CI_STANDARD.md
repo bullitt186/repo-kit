@@ -7,7 +7,7 @@ local commands. Decisions: [ADR-0006](adr/0006-ci-standard.md),
 
 | Gate | Runs | Checks |
 |---|---|---|
-| Loop | the agent stop hook, before every commit | fast check and a secret scan of the uncommitted changes, under two minutes |
+| Loop | the agent while it works; the stop hook when it is done | the tests of what it changes while it works; the fast check and a secret scan of the uncommitted changes once at the end, under two minutes |
 | Integrate | **PR profile**, every pull request; merges automatically when green | categories 1 to 6 below |
 | Release | **release profile**, on release pull requests (head branch `release/…`) and nightly | the PR profile plus categories 7 to 11 |
 
@@ -113,7 +113,7 @@ Every repository names these commands in the repository part of `AGENTS.md`:
 
 | Row | Purpose |
 |---|---|
-| Fast check | lint, format check, type check and the unit tests; runs in about a minute and is run before **every** commit, also by the agent stop hook (loop gate) |
+| Fast check | lint, format check, type check and the unit tests; runs in about a minute and is run once the work is finished, before its commit, also by the agent stop hook (loop gate). While working, only the tests of what changes run ([ADR-0014](adr/0014-test-what-you-change.md)) |
 | Full check | everything the PR profile runs that can run locally (all variants, build); run before opening a pull request when the change can affect it |
 | Mutation (changed code) | mutation testing of the lines the change touches |
 
@@ -123,6 +123,10 @@ Repositories worked on with Claude Code register a `Stop` hook in the tracked
 `.claude/settings.json` that runs the fast check and, where gitleaks is installed, a secret scan of
 the uncommitted changes when the working tree has changes (`scripts/agent-stop-check.sh`). This is
 the loop gate; keep it under two minutes. Instructions alone are skipped; hooks are not.
+
+A system that starts agents and runs the repository's checks itself afterwards, where the agent
+cannot influence them, may set `AGENT_STOP_FAST_CHECK=off` in the agent's environment. The hook then
+leaves out the fast check; the secret scan and the whitespace check stay.
 
 ## Exceptions
 

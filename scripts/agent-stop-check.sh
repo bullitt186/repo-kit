@@ -9,7 +9,8 @@ cd "$(git rev-parse --show-toplevel)" || exit 0
 # The repository's fast check (lint, format check, type check, unit tests), as in AGENTS.md.
 FAST_CHECK="ruff check scripts tests && python3 -m unittest discover tests && python3 scripts/kit.py check ."
 
-if ! out=$(bash -c "$FAST_CHECK" 2>&1); then
+# AGENT_STOP_FAST_CHECK=off: whoever started the agent runs the checks itself afterwards.
+if [ "${AGENT_STOP_FAST_CHECK:-}" != off ] && ! out=$(bash -c "$FAST_CHECK" 2>&1); then
   printf 'Fast check failed. Fix it before stopping:\n%s\n' "$(printf '%s' "$out" | tail -40)" >&2
   exit 2
 fi
