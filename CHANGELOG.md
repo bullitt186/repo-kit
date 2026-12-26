@@ -49,6 +49,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ### Fixed
 
+- PR hygiene no longer crashes with a `UnicodeDecodeError` when a changed file that counts as code is
+  not UTF-8 text, such as a binary (#53). Such a file gets the normal result, whatever its name; an
+  `exempt_paths` entry made only to avoid the crash can go.
 - PR hygiene keeps the `dependencies` exemption when a follow-up commit on a bot pull request only
   reformats code (the file is equal once whitespace is ignored) or only edits tool configuration
   (`ruff.toml`, `tsconfig*.json`, `jsconfig*.json`, ESLint, Prettier, Biome, mypy, flake8, rustfmt
