@@ -175,6 +175,21 @@ class HygieneTest(unittest.TestCase):
         self.assertNotIn("not/a/link.md", res.stdout)
         self.assertNotIn("docs/a.md'", res.stdout)
 
+    def test_non_utf8_file_gets_a_normal_result_in_any_order(self) -> None:   # #53
+        for name in ("a.bin", "zz.bin"):   # sorts before and after src/app.py
+            with self.subTest(name=name):
+                r = Repo({"CHANGELOG.md": "# Changelog\n\n## [Unreleased]\n"})
+                (r.root / name).write_bytes(b"\xfb\x00\xff")
+                r.commit({"src/app.py": "x = 2\n"})
+                out = r.hygiene()
+                self.assertEqual(out.returncode, 1, out.stderr)
+                self.assertIn(f"code changed without a test change: {', '.join(sorted([name, 'src/app.py']))}", out.stdout)
+                self.assertEqual(out.stderr, "")
+                r.commit({"tests/test_app.py": "t = 1\n",
+                          "CHANGELOG.md": "# Changelog\n\n## [Unreleased]\n\n### Added\n\n- b\n"})
+                out = r.hygiene()
+                self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+
 
 class DependencyUpdateTest(unittest.TestCase):
     def test_labelled_dependency_update_needs_no_test_or_changelog(self) -> None:
@@ -222,6 +237,19 @@ class DependencyUpdateTest(unittest.TestCase):
         r = Repo({"CHANGELOG.md": "# C\n", "package.json": "{}\n"})
         r.commit({"package.json": '{"a": "2"}\n', "src/new.py": "\n"})
         self.assertEqual(r.hygiene("dependencies").returncode, 1)
+
+    def test_changed_binary_file_is_not_a_reformat(self) -> None:   # #53
+        r = Repo()
+        git(r.root, "checkout", "-q", "main")
+        (r.root / "a.bin").write_bytes(b"\xfb\x00")
+        r.commit({})
+        git(r.root, "checkout", "-q", "feature")
+        git(r.root, "merge", "-q", "main")
+        (r.root / "a.bin").write_bytes(b"\xff\x00")
+        r.commit({})
+        out = r.hygiene(labels="dependencies")
+        self.assertEqual(out.returncode, 1, out.stderr)
+        self.assertIn("code changed without a test change: a.bin", out.stdout)
 
 
 CHANGELOG_BEFORE = """# Changelog

@@ -135,8 +135,12 @@ XCODEGEN_VERSION = re.compile(
 
 
 def show(rev: str, path: str, root: Path) -> str | None:
-    res = subprocess.run(["git", "show", f"{rev}:{path}"], cwd=root, capture_output=True, text=True, check=False)
-    return res.stdout if res.returncode == 0 else None
+    """The file's text at rev; None when it does not exist there or is no UTF-8 text."""
+    res = subprocess.run(["git", "show", f"{rev}:{path}"], cwd=root, capture_output=True, check=False)
+    try:
+        return res.stdout.decode("utf-8") if res.returncode == 0 else None
+    except UnicodeDecodeError:
+        return None
 
 
 def load(path: str, text: str) -> dict | None:
